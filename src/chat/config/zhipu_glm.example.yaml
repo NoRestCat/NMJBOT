@@ -1,0 +1,29 @@
+# 智谱 GLM（界面选项 glm-5）参考配置
+# ----------------------------------------
+# 实际生效值以环境变量为准（.env）；此处仅作文档与默认值对照。
+# Python 侧实现见：src/chat/config/zhipu_glm_config.py
+#
+# 官方 Chat Completions 示例：
+#   POST https://open.bigmodel.cn/api/paas/v4/chat/completions
+#   Header: Authorization: Bearer <your-api-key>
+#
+api:
+  base_url: "https://open.bigmodel.cn/api/paas/v4"
+  # 与 curl 中 "model": "glm-5" 一致；也可通过 ZHIPU_MODEL_NAME 覆盖
+  model: "glm-5"
+
+generation:
+  temperature: 1.0
+  max_tokens: 65536
+
+# 思考链（GLM-5 等支持时）
+thinking:
+  enabled: true
+  # 对应 JSON: "thinking": { "type": "enabled" }
+  type: "enabled"
+
+# 模型调用统计：在 Discord「聊天设置」面板中，统计键名为界面 id「glm-5」
+# （代码中 increment_model_usage("glm-5")，与 AVAILABLE_AI_MODELS 一致）
+
+# 人设提示词：src/chat/config/prompts.py 中 PROMPT_CONFIG["glm-5"]
+# 初始为 default 的深拷贝，可单独修改 SYSTEM_PROMPT / JAILBREAK_* 等键
