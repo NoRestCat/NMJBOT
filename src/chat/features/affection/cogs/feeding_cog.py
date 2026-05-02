@@ -30,7 +30,7 @@ class FeedingCog(commands.Cog):
         self.gemini_service = gemini_service  # 使用全局实例
         self.feeding_service = feeding_service
 
-    @app_commands.command(name="投喂", description="在吃饭?给类脑娘来一口怎么样")
+    @app_commands.command(name="投喂", description="在吃饭?给糯米姬来一口怎么样")
     @app_commands.describe(image="拍一下你这顿饭是什么吧!")
     async def feed(self, interaction: discord.Interaction, image: discord.Attachment):
         # --- 交互可用性检查 ---
@@ -52,7 +52,7 @@ class FeedingCog(commands.Cog):
                 await interaction.response.send_message(message, ephemeral=False)
                 return
 
-        await interaction.response.send_message("类脑娘正在嚼嚼嚼...", ephemeral=False)
+        await interaction.response.send_message("糯米姬正在嚼嚼嚼...", ephemeral=False)
 
         if not image.content_type or not image.content_type.startswith("image/"):
             await interaction.edit_original_response(
@@ -63,7 +63,7 @@ class FeedingCog(commands.Cog):
         try:
             image_bytes = await image.read()
 
-            # 构建包含类脑娘人设的提示词
+            # 构建包含糯米姬人设的提示词
             system_prompt = prompt_service.get_prompt("SYSTEM_PROMPT") or ""
             persona_part = extract_persona_prompt(system_prompt)
             base_prompt = PROMPT_CONFIG.get("feeding_prompt", "")
@@ -167,7 +167,7 @@ class FeedingCog(commands.Cog):
                     embed.set_image(url=sticker_url)
 
             # 添加页脚用于上下文识别
-            embed.set_footer(text="类脑娘对你的投喂做出回应...")
+            embed.set_footer(text="糯米姬对你的投喂做出回应...")
 
             # 记录投喂事件
             await self.feeding_service.record_feeding(user_id_str)

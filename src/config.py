@@ -73,13 +73,5 @@ EMBED_COLOR_PRIMARY = 0x49989A  # 主要 Embed 颜色
 
 
 # --- 可用 AI 模型 ---
-AVAILABLE_AI_MODELS = [
-    "gemini-2.5-flash",
-    "gemini-flash-latest",
-    "gemini-2.5-flash-custom",
-    "gemini-3-pro-preview-custom",
-    "gemini-2.5-pro-custom",
-    "gemini-3-flash-custom",
-    # 智谱 AI（OpenAPI v4 兼容接口，见 chat_config.ZHIPU_*）
-    "glm-5",
-]
+# 从集中式模型注册表派生，保证与 model_router、UI 同步
+from src.chat.config.model_registry import AVAILABLE_MODEL_IDS as AVAILABLE_AI_MODELS  # noqa: E402

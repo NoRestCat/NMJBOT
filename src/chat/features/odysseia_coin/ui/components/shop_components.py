@@ -215,7 +215,7 @@ class LoanView(discord.ui.View):
                 f"你当前有一笔 **{self.active_loan['amount']}** 类脑币的贷款尚未还清。"
             )
         else:
-            desc = f"你可以从类脑娘这里借款，最高可借 **{chat_config.COIN_CONFIG['MAX_LOAN_AMOUNT']}** 类脑币。"
+            desc = f"你可以从糯米姬这里借款，最高可借 **{chat_config.COIN_CONFIG['MAX_LOAN_AMOUNT']}** 类脑币。"
         embed = discord.Embed(
             title="类脑币借贷中心", description=desc, color=discord.Color.blue()
         )
@@ -617,7 +617,7 @@ class PurchaseButton(ShopButton["SimpleShopView"]):
             view.add_item(button)
 
             await interaction.followup.send(
-                "请点击下方按钮来配置你的帖子或子区里类脑娘的活跃时间,默认是1分钟两次哦",
+                "请点击下方按钮来配置你的帖子或子区里糯米姬的活跃时间,默认是1分钟两次哦",
                 view=view,
                 ephemeral=True,
             )
@@ -1059,7 +1059,7 @@ class ToolListButton(ShopButton["SimpleShopView"]):
 
     def __init__(self):
         super().__init__(
-            label="类脑娘的工作清单", style=discord.ButtonStyle.primary, emoji="🗒️"
+            label="糯米姬的工作清单", style=discord.ButtonStyle.primary, emoji="🗒️"
         )
 
     async def callback(self, interaction: discord.Interaction):
@@ -1110,14 +1110,14 @@ class ToolSettingsView(discord.ui.View):
 
     async def create_embed(self) -> discord.Embed:
         """创建工具设置的嵌入消息。"""
-        description = "在这里可以设置类脑娘在你的帖子里能使用哪些工具哦～\n默认情况下所有工具都是开启的。"
+        description = "在这里可以设置糯米姬在你的帖子里能使用哪些工具哦～\n默认情况下所有工具都是开启的。"
         if self.confirmation_message:
             description = f"✅ {self.confirmation_message}\n\n{description}"
             # 重置消息，以便下次更新时不显示
             self.confirmation_message = None
 
         embed = discord.Embed(
-            title="🗒️ 类脑娘的工作清单",
+            title="🗒️ 糯米姬的工作清单",
             description=description,
             color=discord.Color.blue(),
         )

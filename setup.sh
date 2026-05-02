@@ -1,12 +1,12 @@
 #!/bin/bash
 
-# 类脑娘邀请脚本
-# 让类脑娘来帮你配置一切吧～
+# 糯米姬邀请脚本
+# 让糯米姬来帮你配置一切吧～
 
 # 移除 set -e，避免 read 命令返回非零状态时脚本意外退出
 # 改用手动错误处理
 
-# 颜色定义 - 类脑娘的配色
+# 颜色定义 - 糯米姬的配色
 PINK='\033[38;5;213m'
 PEACH='\033[38;5;217m'
 SKY='\033[38;5;117m'
@@ -27,7 +27,7 @@ WARM_5='\033[38;5;198m' # Hot Pink
 WARM_6='\033[38;5;163m' # Purple
 NC='\033[0m'
 
-# 打印带颜色的消息 - 类脑娘风格
+# 打印带颜色的消息 - 糯米姬风格
 say_hello() {
     echo -e "${PINK}💕 $1${NC}"
 }
@@ -48,7 +48,7 @@ say_oops() {
     echo -e "${HEART}😅 $1${NC}"
 }
 
-# 打印欢迎信息 - 类脑娘来迎接你啦
+# 打印欢迎信息 - 糯米姬来迎接你啦
 print_welcome() {
     clear
     echo ""
@@ -60,7 +60,7 @@ print_welcome() {
     echo -e "   ${WARM_5}██████╔╝██║  ██║██║  ██║██║██║ ╚████║     ╚██████╔╝██║██║  ██║███████╗${NC}"
     echo -e "   ${WARM_6}╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝╚═╝  ╚═══╝      ╚═════╝ ╚═╝╚═╝  ╚═╝╚══════╝${NC}"
     echo ""
-    echo -e "          ${WARM_4}✨ 欢迎来到类脑娘家！让我来帮你配置一切吧～ ✨${NC}"
+    echo -e "          ${WARM_4}✨ 欢迎来到糯米姬家！让我来帮你配置一切吧～ ✨${NC}"
     echo ""
     echo ""
 }
@@ -70,7 +70,7 @@ check_env_file() {
     if [ -f ".env" ]; then
         say_warning "哎呀～检测到 .env 文件已经存在啦！"
         echo ""
-        say_hello "类脑娘可能已经在这里住过了，要重新装修一下吗？"
+        say_hello "糯米姬可能已经在这里住过了，要重新装修一下吗？"
         local reply=""
         printf "是否重新配置？(y/N): "
         read -r reply < /dev/tty
@@ -248,8 +248,8 @@ generate_env_file() {
     say_wait "正在生成配置文件..."
 
     cat > .env << EOF
-# 类脑娘的环境配置文件
-# 由类脑娘亲手为你生成哦～
+# 糯米姬的环境配置文件
+# 由糯米姬亲手为你生成哦～
 
 # Discord 机器人令牌
 DISCORD_TOKEN="$DISCORD_TOKEN"
@@ -307,7 +307,7 @@ EOF
 ask_start_service() {
     echo ""
     say_hello "配置文件已经准备好啦！"
-    say_wait "要不要现在就让类脑娘住进来呢？"
+    say_wait "要不要现在就让糯米姬住进来呢？"
     local reply=""
     printf "现在启动服务吗？(Y/n): "
     read -r reply < /dev/tty
@@ -349,7 +349,7 @@ wait_for_db() {
 # 启动服务
 start_service() {
     echo ""
-    say_wait "开始准备类脑娘的新家..."
+    say_wait "开始准备糯米姬的新家..."
     echo ""
 
     # 检查 Docker 是否运行
@@ -363,7 +363,7 @@ start_service() {
     docker compose down 2>/dev/null || true
 
     # 构建镜像
-    say_wait "正在准备类脑娘的房间（构建镜像）..."
+    say_wait "正在准备糯米姬的房间（构建镜像）..."
     say_hello "这可能需要几分钟，耐心等待哦～"
     if docker compose build; then
         say_success "房间准备好了～"
@@ -373,9 +373,9 @@ start_service() {
     fi
 
     # 启动服务
-    say_wait "让类脑娘住进来..."
+    say_wait "让糯米姬住进来..."
     if docker compose up -d; then
-        say_success "类脑娘已经住进来了～"
+        say_success "糯米姬已经住进来了～"
     else
         say_oops "搬家过程出问题了..."
         exit 1
@@ -385,7 +385,7 @@ start_service() {
     wait_for_db
 
     # 初始化数据库
-    say_wait "帮类脑娘整理一下房间（初始化数据库）..."
+    say_wait "帮糯米姬整理一下房间（初始化数据库）..."
     if docker compose exec -T bot_app alembic upgrade head; then
         say_success "房间整理完毕～"
     else
@@ -395,14 +395,14 @@ start_service() {
 
     # 显示状态
     echo ""
-    say_wait "看看类脑娘的状态～"
+    say_wait "看看糯米姬的状态～"
     docker compose ps
     echo ""
 
     echo ""
     echo -e "${PINK}╔══════════════════════════════════════════════════════════════════════════════════════╗${NC}"
     echo -e "${PINK}║${NC}                                                                                      ${PINK}║${NC}"
-    echo -e "${PINK}║${NC}     ${CYAN}🌸 耶！类脑娘已经准备好啦！快去 Discord 里 @类脑娘 打招呼吧～ 🌸${NC}             ${PINK}║${NC}"
+    echo -e "${PINK}║${NC}     ${CYAN}🌸 耶！糯米姬已经准备好啦！快去 Discord 里 @糯米姬 打招呼吧～ 🌸${NC}             ${PINK}║${NC}"
     echo -e "${PINK}║${NC}                                                                                      ${PINK}║${NC}"
     echo -e "${PINK}╚══════════════════════════════════════════════════════════════════════════════════════╝${NC}"
     echo ""
@@ -440,7 +440,7 @@ main() {
     else
         say_success "配置文件已经准备好啦～"
         echo ""
-        say_hello "想找类脑娘的时候，运行这些命令就好："
+        say_hello "想找糯米姬的时候，运行这些命令就好："
         echo ""
         echo -e "${CYAN}  docker compose build${NC}"
         echo -e "${CYAN}  docker compose up -d${NC}"

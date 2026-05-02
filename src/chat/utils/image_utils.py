@@ -11,10 +11,10 @@ NO_COMPRESSION_THRESHOLD_BYTES = 10 * 1024 * 1024  # 10 MB (小于此值不执�
 MAX_IMAGE_SIZE_BYTES = 15 * 1024 * 1024  # 15 MB (硬性物理上限)
 TARGET_IMAGE_SIZE_BYTES = 4 * 1024 * 1024  # 4 MB  (大于10MB的图片期望压缩到的目标大小)
 MAX_IMAGE_DIMENSION = 4096  # 4096 像素 (最大尺寸)
-HIGH_QUALITY = 95  # 用于10MB以下图片的保存质量
-INITIAL_QUALITY = 85  # 用于10MB以上图片的初始保存质量
-MIN_QUALITY = 50  # 最低可接受质量
-QUALITY_STEP = 10  # 每次迭代降低的质量值
+HIGH_QUALITY = 95  # 用于10MB以下图片的保存质量 (WEBP 95 ≈ 视觉近乎无损，避免压缩过度)
+INITIAL_QUALITY = 75  # 用于10MB以上图片的初始保存质量
+MIN_QUALITY = 45  # 最低可接受质量
+QUALITY_STEP = 8  # 每次迭代降低的质量值
 
 
 def sanitize_image(image_bytes: bytes) -> Tuple[bytes, str]:
@@ -50,9 +50,16 @@ def sanitize_image(image_bytes: bytes) -> Tuple[bytes, str]:
                 )
                 log.info(f"图片已缩放至: {img.size}")
 
-            # --- 2. 格式转换 (对所有图片都执行) ---
-            if img.mode != "RGBA":
-                img = img.convert("RGBA")
+            # --- 2. 格式转换 (只对有透明通道的图片转 RGBA，其余保持 RGB) ---
+            has_alpha = img.mode in ("RGBA", "PA", "LA") or (
+                img.info.get("transparency") is not None
+            )
+            if has_alpha:
+                if img.mode != "RGBA":
+                    img = img.convert("RGBA")
+            else:
+                if img.mode != "RGB":
+                    img = img.convert("RGB")
 
             processed_bytes = b""
 
@@ -99,6 +106,14 @@ def sanitize_image(image_bytes: bytes) -> Tuple[bytes, str]:
                     f"图片经过处理后大小 ({len(processed_bytes) / 1024 / 1024:.2f} MB) "
                     f"仍然超过了物理上限 {MAX_IMAGE_SIZE_BYTES / 1024 / 1024:.0f} MB。"
                 )
+
+            # --- 5. 兜底：处理后更大则返回原图 ---
+            if len(processed_bytes) > original_byte_size:
+                log.warning(
+                    f"处理后图片 ({len(processed_bytes) / 1024:.1f} KB) 比原图 ({original_byte_size / 1024:.1f} KB) 更大，"
+                    f"保留原图。"
+                )
+                return image_bytes, "image/webp"
 
             log.info(
                 f"图片处理完成。原始大小: {original_byte_size / 1024:.2f} KB -> "

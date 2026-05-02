@@ -159,7 +159,7 @@ async def spring_festival_red_envelope(
     # 创建embed（不显示具体祝福语，保持神秘感）
     embed = discord.Embed(
         title="🧧 春节红包",
-        description="你收到了一份来自类脑娘的新年祝福！",
+        description="你收到了一份来自糯米姬的新年祝福！",
         color=discord.Color.gold(),
     )
     embed.set_footer(text="每人每天限领一次哦～")

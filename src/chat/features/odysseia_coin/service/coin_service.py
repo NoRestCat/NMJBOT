@@ -344,7 +344,7 @@ class CoinService:
         item_effect = item["effect_id"]
 
         if item_target == "ai":
-            # --- 送给类脑娘的物品 ---
+            # --- 送给糯米姬的物品 ---
             points_to_add = max(1, item["price"] // 10)
             (
                 gift_success,
@@ -378,7 +378,7 @@ class CoinService:
                 await personal_memory_service.clear_personal_memory(user_id)
                 return (
                     True,
-                    f"一道耀眼的闪光后，类脑娘关于 **{item['name']}** 的记忆...呃，不对，是类脑娘关于你的记忆被清除了。你们可以重新开始了。",
+                    f"一道耀眼的闪光后，糯米姬关于 **{item['name']}** 的记忆...呃，不对，是糯米姬关于你的记忆被清除了。你们可以重新开始了。",
                     new_balance,
                     False,
                     None,
@@ -397,7 +397,7 @@ class CoinService:
                 }
                 return (
                     True,
-                    "你与类脑娘进行了一次成功的“午后闲谈”。",
+                    "你与糯米姬进行了一次成功的“午后闲谈”。",
                     new_balance,
                     False,
                     embed_data,
@@ -424,7 +424,7 @@ class CoinService:
                 else:
                     return (
                         True,
-                        f"你已成功解锁 **{item['name']}**！现在类脑娘将开始为你记录个人记忆。",
+                        f"你已成功解锁 **{item['name']}**！现在糯米姬将开始为你记录个人记忆。",
                         new_balance,
                         True,
                         None,
@@ -465,7 +465,7 @@ class CoinService:
                 await self.set_warmup_preference(user_id, wants_warmup=False)
                 return (
                     True,
-                    f"你“购买”了 **{item['name']}**。从此，类脑娘将不再暖你的贴。",
+                    f"你“购买”了 **{item['name']}**。从此，糯米姬将不再暖你的贴。",
                     new_balance,
                     False,
                     None,
@@ -482,7 +482,7 @@ class CoinService:
                 log.info(f"用户 {user_id} 购买了告示牌，已禁用帖子回复功能。")
                 return (
                     True,
-                    f"你举起了 **{item['name']}**，上面写着“禁止通行”。从此，类脑娘将不再进入你的帖子。",
+                    f"你举起了 **{item['name']}**，上面写着“禁止通行”。从此，糯米姬将不再进入你的帖子。",
                     new_balance,
                     False,
                     None,
@@ -493,7 +493,7 @@ class CoinService:
                 await self.set_warmup_preference(user_id, wants_warmup=True)
                 return (
                     True,
-                    f"你使用了 **{item['name']}**，枯萎的向日葵恢复了生机。类脑娘现在会重新暖你的贴了。",
+                    f"你使用了 **{item['name']}**，枯萎的向日葵恢复了生机。糯米姬现在会重新暖你的贴了。",
                     new_balance,
                     False,
                     None,
@@ -541,9 +541,9 @@ class CoinService:
                 )
         else:
             # --- 普通物品，不使用背包系统 ---
-            # 检查是否是"给类脑娘买点好吃的!"类别
-            if item["category"] == "给类脑娘买点好吃的!":
-                # 请类脑娘吃饭，增加好感度
+            # 检查是否是"给糯米姬买点好吃的!"类别
+            if item["category"] == "给糯米姬买点好吃的!":
+                # 请糯米姬吃饭，增加好感度
                 points_to_add = max(1, item["price"] // 10)
                 (
                     meal_success,
@@ -557,7 +557,7 @@ class CoinService:
                     cg_url = _select_random_cg_url(item.get("cg_url"))
                     return (
                         True,
-                        f"你花 {total_cost} 类脑币请类脑娘吃了 **{item['name']}**。",
+                        f"你花 {total_cost} 类脑币请糯米姬吃了 **{item['name']}**。",
                         new_balance,
                         False,
                         None,
@@ -569,7 +569,7 @@ class CoinService:
                         user_id, total_cost, f"请吃饭失败返还: {item['name']}"
                     )
                     log.warning(
-                        f"用户 {user_id} 请类脑娘吃饭失败，已返还 {total_cost} 类脑币。原因: {meal_message}"
+                        f"用户 {user_id} 请糯米姬吃饭失败，已返还 {total_cost} 类脑币。原因: {meal_message}"
                     )
                     return False, meal_message, current_balance, False, None, None
             else:

@@ -53,9 +53,20 @@ class ChatSettingsCog(commands.Cog):
         )
         embed.add_field(name="模型调用统计", value="---", inline=False)
 
+        # 添加渠道标识
         for model_name in config.AVAILABLE_AI_MODELS:
             count = view.model_usage_counts.get(model_name, 0)
-            embed.add_field(name=model_name, value=f"调用次数: {count}", inline=True)
+            # 添加渠道标识
+            display_name = model_name
+            if model_name == "glm-5":
+                display_name = "glm-5 (官方渠道)"
+            elif model_name == "glm-5.1":
+                display_name = "glm-5.1 (官方渠道)"
+            elif model_name == "glm-5-siliconflow":
+                display_name = "glm-5 (硅基流动)"
+            elif model_name.startswith("openai-"):
+                display_name = f"{model_name} (OpenAI 兼容)"
+            embed.add_field(name=display_name, value=f"调用次数: {count}", inline=True)
 
         await interaction.followup.send(embed=embed, view=view, ephemeral=True)
         message = await interaction.original_response()

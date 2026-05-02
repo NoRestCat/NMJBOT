@@ -91,7 +91,7 @@ class ChatSettingsService:
         value = await self.db_manager.get_global_setting("api_fallback_enabled")
         if value is not None:
             return value.lower() in ("true", "1", "yes", "on")
-        return True  # 默认开启
+        return False  # 默认关闭，仅使用自定义端点
 
     async def get_effective_channel_config(
         self, channel: discord.abc.GuildChannel
@@ -291,6 +291,92 @@ class ChatSettingsService:
     async def set_ai_model(self, model: str) -> None:
         """设置全局AI模型。"""
         await self.db_manager.set_global_setting("ai_model", model)
+
+    async def get_api_key_for_model(self, model: str) -> Optional[str]:
+        """
+        获取指定模型的 API Key。
+        
+        Args:
+            model: 模型名称（如 "gemini-2.5-flash", "glm-5"）
+            
+        Returns:
+            API Key 字符串，如果未设置则返回 None
+        """
+        return await self.db_manager.get_model_api_key(model)
+
+    async def set_api_key_for_model(self, model: str, api_key: str) -> None:
+        """
+        设置指定模型的 API Key。
+        
+        Args:
+            model: 模型名称（如 "gemini-2.5-flash", "glm-5"）
+            api_key: API Key 字符串（如果为空字符串则删除该模型的 API Key）
+        """
+        if api_key:
+            await self.db_manager.set_model_api_key(model, api_key)
+        else:
+            # 如果 api_key 为空，则删除该模型的 API Key
+            await self.db_manager.delete_model_api_key(model)
+
+    # --- OpenAI Compatible Endpoint Configuration ---
+
+    async def get_openai_base_url(self, model_alias: str) -> Optional[str]:
+        """
+        获取 OpenAI 兼容接口的自定义 Base URL。
+        
+        Args:
+            model_alias: 模型别名（如 "openai-custom-1"）
+            
+        Returns:
+            Base URL 字符串，如果未设置则返回 None
+        """
+        return await self.db_manager.get_global_setting(
+            f"openai_base_url_{model_alias}"
+        )
+
+    async def set_openai_base_url(self, model_alias: str, base_url: str) -> None:
+        """
+        设置 OpenAI 兼容接口的自定义 Base URL。
+        
+        Args:
+            model_alias: 模型别名（如 "openai-custom-1"）
+            base_url: Base URL 字符串（如果为空则删除）
+        """
+        key = f"openai_base_url_{model_alias}"
+        if base_url:
+            await self.db_manager.set_global_setting(key, base_url)
+        else:
+            await self.db_manager.delete_global_setting(key)
+
+    async def get_openai_model_name(self, model_alias: str) -> Optional[str]:
+        """
+        获取 OpenAI 兼容接口的实际模型名称（发送给 API 的 model 参数）。
+        
+        Args:
+            model_alias: 模型别名（如 "openai-custom-1"）
+            
+        Returns:
+            实际模型名称字符串，如果未设置则返回 None
+        """
+        return await self.db_manager.get_global_setting(
+            f"openai_model_name_{model_alias}"
+        )
+
+    async def set_openai_model_name(
+        self, model_alias: str, model_name: str
+    ) -> None:
+        """
+        设置 OpenAI 兼容接口的实际模型名称。
+        
+        Args:
+            model_alias: 模型别名（如 "openai-custom-1"）
+            model_name: 实际模型名称字符串（如果为空则删除）
+        """
+        key = f"openai_model_name_{model_alias}"
+        if model_name:
+            await self.db_manager.set_global_setting(key, model_name)
+        else:
+            await self.db_manager.delete_global_setting(key)
 
     # --- Embedding Model Settings ---
 

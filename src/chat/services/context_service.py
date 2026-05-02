@@ -23,6 +23,19 @@ class ContextService:
         self.bot = bot
         log.info("ContextService 已设置 bot 实例。")
 
+    # Bot 兜底回复的特征子串，出现在频道上下文中时应过滤
+    _FALLBACK_PATTERNS = [
+        "哎呀，我好像没太明白你的意思呢",
+        "呜啊! 这个太色情啦,我不看我不看",
+        "哎呀，我好像陷入了一个复杂的思考循环里",
+    ]
+
+    def _is_fallback_response(self, content: str) -> bool:
+        for pattern in self._FALLBACK_PATTERNS:
+            if pattern in content:
+                return True
+        return False
+
     async def get_user_conversation_history(
         self, user_id: int, guild_id: int
     ) -> List[Dict]:
@@ -216,6 +229,9 @@ class ContextService:
                     config.BRAIN_GIRL_APP_ID
                     and msg.author.id == config.BRAIN_GIRL_APP_ID
                 ):
+                    # 过滤掉Bot的兜底回复，避免污染上下文
+                    if self._is_fallback_response(clean_content):
+                        continue
                     # Bot的消息 (model) - 冲洗用户缓冲区，然后将消息添加到模型缓冲区
                     if user_messages_buffer:
                         history_list.append(

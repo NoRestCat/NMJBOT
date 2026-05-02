@@ -110,15 +110,10 @@ class BlacklistAdminCog(commands.Cog):
             if target_user:
                 embed = discord.Embed(
                     title="封禁通知",
-                    description=f"您已被开发者封禁，时长为 {duration_minutes} 分钟。在此期间您将无法与 类脑娘 互动。",
+                    description=f"您刺激到了权区，您已被权区封禁，时长为 {duration_minutes} 分钟。在此期间您将无法与 糯米姬 互动。",
                     color=discord.Color.red(),
                 )
                 embed.add_field(name="理由", value=reason, inline=False)
-                embed.add_field(
-                    name="如有疑问",
-                    value="如有疑问，请前往以下服务器询问：\nhttps://discord.gg/urzQv5WTHq\nhttps://discord.gg/BZuAMRNuMM",
-                    inline=False,
-                )
                 embed.set_footer(
                     text=f"封禁时间: {datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')} UTC"
                 )

@@ -21,7 +21,9 @@ from src.chat.features.chat_settings.ui.cooldown_settings_view import (
 from src.chat.services.event_service import event_service
 from src.chat.features.chat_settings.ui.ai_model_settings_modal import (
     AIModelSettingsModal,
+    AIModelSelectionView,
 )
+from src.chat.features.chat_settings.ui.speak_as_bot_modal import SpeakAsBotModal
 
 
 class ChatSettingsView(View):
@@ -181,6 +183,16 @@ class ChatSettingsView(View):
             )
         )
 
+        # 第 3 行：替Bot说话
+        self.add_item(
+            Button(
+                label="💬 替Bot说话",
+                style=ButtonStyle.primary,
+                custom_id="speak_as_bot",
+                row=3,
+            )
+        )
+
     async def _update_view(self, interaction: Interaction):
         """通过编辑附加的消息来刷新视图。"""
         await self._initialize()  # 重新获取所有数据，包括派系
@@ -207,6 +219,8 @@ class ChatSettingsView(View):
             await self.on_embedding_settings(interaction)
         elif custom_id == "global_tools_settings":
             await self.on_global_tools_settings(interaction)
+        elif custom_id == "speak_as_bot":
+            await self.on_speak_as_bot(interaction)
 
         return True
 
@@ -289,31 +303,91 @@ class ChatSettingsView(View):
         await self._update_view(interaction)
 
     async def on_ai_model_settings(self, interaction: Interaction):
-        """打开AI模型设置模态框。"""
+        """打开AI模型选择视图。"""
         current_model = await self.service.get_current_ai_model()
         available_models = self.service.get_available_ai_models()
 
-        async def modal_callback(
-            modal_interaction: Interaction, settings: Dict[str, Any]
+        async def model_select_callback(
+            select_interaction: Interaction, selected_model: str
         ):
-            new_model = settings.get("ai_model")
-            if new_model:
-                await self.service.set_ai_model(new_model)
-                await modal_interaction.response.send_message(
-                    f"✅ 已成功将AI模型更换为: **{new_model}**", ephemeral=True
-                )
-            else:
-                await modal_interaction.response.send_message(
-                    "❌ 没有选择任何模型。", ephemeral=True
-                )
+            """处理模型选择事件，打开 API Key 设置模态框。"""
+            # 获取当前模型的配置
+            current_api_key = await self.service.get_api_key_for_model(selected_model)
+            
+            # 如果是 OpenAI 兼容模型，也获取 Base URL 和实际模型名
+            current_base_url = None
+            current_actual_model = None
+            if selected_model.startswith("openai-"):
+                current_base_url = await self.service.get_openai_base_url(selected_model)
+                current_actual_model = await self.service.get_openai_model_name(selected_model)
 
-        modal = AIModelSettingsModal(
-            title="更换全局AI模型",
+            async def modal_callback(
+                modal_interaction: Interaction, settings: Dict[str, Any]
+            ):
+                new_model = settings.get("ai_model")
+                api_key = settings.get("api_key")
+
+                if new_model:
+                    # 设置模型
+                    await self.service.set_ai_model(new_model)
+
+                    # 设置 API Key（如果提供了）
+                    if api_key:
+                        await self.service.set_api_key_for_model(new_model, api_key)
+
+                    # 如果是 OpenAI 兼容模型，保存 Base URL 和实际模型名
+                    if new_model.startswith("openai-"):
+                        base_url = settings.get("base_url")
+                        actual_model = settings.get("actual_model")
+                        if base_url:
+                            await self.service.set_openai_base_url(new_model, base_url)
+                        if actual_model:
+                            await self.service.set_openai_model_name(new_model, actual_model)
+
+                    # 构建回复消息
+                    response_parts = [f"✅ 已成功将AI模型更换为: **{new_model}**"]
+                    if api_key:
+                        response_parts.append("并更新了 API Key")
+                    if settings.get("base_url"):
+                        response_parts.append("，设置了 Base URL")
+                    if settings.get("actual_model"):
+                        response_parts.append(f"，API模型名: {settings['actual_model']}")
+
+                    if not api_key and not settings.get("base_url"):
+                        # 检查是否有已保存的 API Key
+                        existing_key = await self.service.get_api_key_for_model(new_model)
+                        if existing_key:
+                            response_parts.append("（使用已保存的 API Key）")
+                        else:
+                            response_parts.append("（使用环境变量配置）")
+
+                    await modal_interaction.response.send_message(
+                        " ".join(response_parts),
+                        ephemeral=True,
+                    )
+                else:
+                    await modal_interaction.response.send_message(
+                        "❌ 没有选择任何模型。", ephemeral=True
+                    )
+
+            modal = AIModelSettingsModal(
+                title=f"配置 {selected_model}",
+                model_name=selected_model,
+                current_api_key=current_api_key,
+                current_base_url=current_base_url,
+                current_actual_model=current_actual_model,
+                on_submit_callback=modal_callback,
+            )
+            await select_interaction.response.send_modal(modal)
+
+        view = AIModelSelectionView(
             current_model=current_model,
             available_models=available_models,
-            on_submit_callback=modal_callback,
+            on_model_select_callback=model_select_callback,
         )
-        await interaction.response.send_modal(modal)
+        await interaction.response.send_message(
+            "请选择要使用的 AI 模型：", view=view, ephemeral=True
+        )
 
     async def on_show_token_usage(self, interaction: Interaction):
         """显示今天的 Token 使用情况。"""
@@ -381,3 +455,8 @@ class ChatSettingsView(View):
             content=None, embed=embed, view=tools_view
         )
         self.stop()
+
+    async def on_speak_as_bot(self, interaction: Interaction):
+        """打开替Bot说话的模态框。"""
+        modal = SpeakAsBotModal()
+        await interaction.response.send_modal(modal)

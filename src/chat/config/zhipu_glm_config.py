@@ -46,7 +46,7 @@ GENERATION_CONFIG = {
 
 
 # 与 Discord「更换AI模型」、src.config.AVAILABLE_AI_MODELS 中的 id 一致（小写 glm-5）
-ZHIPU_UI_MODEL_IDS = frozenset({"glm-5"})
+ZHIPU_UI_MODEL_IDS = frozenset({"glm-5", "glm-5.1"})
 
 
 def normalize_ui_model_id(name: Optional[str]) -> str:

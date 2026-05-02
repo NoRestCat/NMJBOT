@@ -55,6 +55,9 @@ class DBManagementView(discord.ui.View):
             discord.SelectOption(
                 label="向量库元数据", value="vector_db_metadata", emoji="🧠"
             ),
+            discord.SelectOption(
+                label="人设模板管理", value="persona_templates", emoji="🎭"
+            ),
         ]
         for option in options:
             if option.value == self.current_table:
@@ -95,6 +98,9 @@ class DBManagementView(discord.ui.View):
             view = VectorDBView(self.author_id, self.message, self)
         elif selected_value == "coin_management":
             view = CoinManagementView(interaction, self.message)
+        elif selected_value == "persona_templates":
+            from .persona_view import PersonaManagementView
+            view = PersonaManagementView(self.author_id, self.message, self)
 
         if view and self.message:
             await view.update_view()

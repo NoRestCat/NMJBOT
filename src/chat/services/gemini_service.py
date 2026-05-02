@@ -40,7 +40,7 @@ from src.chat.services.zhipu_chat_service import (
     zhipu_chat_completion,
 )
 
-# [禁用] 图片压缩功能已关闭 - from src.chat.utils.image_utils import sanitize_image
+from src.chat.utils.image_utils import sanitize_image
 from src.database.services.token_usage_service import token_usage_service
 from src.database.database import AsyncSessionLocal
 
@@ -337,7 +337,7 @@ class GeminiService:
             log.info(f"使用自定义 Gemini API 端点: {base_url}")
             # 根据用户提供的文档，正确的方法是使用 types.HttpOptions
             # Cloudflare Worker 需要 /gemini 后缀，所以我们不移除它
-            http_options = types.HttpOptions(base_url=base_url)
+            http_options = types.HttpOptions(base_url=base_url, timeout=90_000)
             return genai.Client(api_key=api_key, http_options=http_options)
         else:
             log.info("使用默认 Gemini API 端点。")
@@ -738,7 +738,7 @@ class GeminiService:
                             f"使用自定义端点 '{model_name}' (尝试 {attempt + 1}/{max_attempts}) 失败: {e}"
                         )
                         if attempt < max_attempts - 1:
-                            await asyncio.sleep(1)  # 在重试前稍作等待
+                            await asyncio.sleep(2 ** (attempt + 2))  # 4s 指数退避
 
                 # 如果所有尝试都失败了，则执行回退逻辑
                 # 检查是否配置了RAG API密钥
@@ -804,18 +804,21 @@ class GeminiService:
                         )
                     except Exception as e:
                         last_exception = e
-                        log.warning(
-                            f"使用自定义端点 '{model_name}' (尝试 {attempt + 1}/{max_attempts}) 失败: {e}"
+                        log.error(
+                            f"自定义端点 '{model_name}' (尝试 {attempt + 1}/{max_attempts}) 失败: "
+                            f"{type(e).__name__}: {e}",
+                            exc_info=True,
                         )
                         if attempt < max_attempts - 1:
-                            await asyncio.sleep(1)  # 在重试前稍作等待
+                            await asyncio.sleep(2 ** attempt)  # 1s, 2s, 4s, 8s ≈ 15s 总退避
 
-                # 所有尝试都失败，返回固定文本
+                # 所有尝试都失败
                 log.error(
-                    f"自定义端点 '{model_name}' 的所有 {max_attempts} 次尝试均失败。最终错误: {last_exception}. "
-                    f"API fallback已关闭，不进行回退。"
+                    f"自定义端点 '{model_name}' 的 {max_attempts} 次尝试全部失败。"
+                    f"最终错误: {type(last_exception).__name__}: {last_exception}. "
+                    f"API fallback 已关闭。"
                 )
-                return "呜哇，现在有点晕嘞"
+                return "呜哇，脑袋突然有点转不过来啦…让我歇口气，等一下再来找我吧～"
 
         # 对于非自定义模型或回退失败后的默认路径
         # 检查是否配置了RAG API密钥
@@ -886,8 +889,12 @@ class GeminiService:
             raise ValueError(error_msg)
 
         # --- 关键：为自定义端点单独创建客户端，不使用全局的 _create_client_with_key ---
-        log.info(f"正在为自定义端点创建客户端: {endpoint_config['base_url']}")
-        http_options = types.HttpOptions(base_url=endpoint_config["base_url"])
+        log.info(f"=== 自定义端点: model={model_name} base_url={endpoint_config['base_url']} "
+                 f"real_model={endpoint_config.get('model_name')} ===")
+        http_options = types.HttpOptions(
+            base_url=endpoint_config["base_url"],
+            timeout=90_000,  # 90秒，短于 Cloudflare 的 100s 超时，避免收到 524 HTML
+        )
         client = genai.Client(
             api_key=endpoint_config["api_key"], http_options=http_options
         )
@@ -915,12 +922,22 @@ class GeminiService:
                 )
 
             for idx, img_data in enumerate(images_to_process, 1):
-                # --- [禁用] 图片压缩功能已关闭，以保持原图质量供模型识图 ---
-                # 直接使用原始图片数据，不进行任何压缩或尺寸调整
-                sanitized_images_for_endpoint.append(img_data)
-                log.debug(
-                    f"第 {idx}/{len(images_to_process)} 张图片已跳过压缩，使用原始数据。"
-                )
+                try:
+                    original_size = len(img_data.get("data", b"")) if img_data.get("data") else 0
+                    processed_bytes, new_mime = sanitize_image(img_data["data"])
+                    processed_img = {
+                        **img_data,
+                        "mime_type": new_mime,
+                        "data": processed_bytes,
+                    }
+                    sanitized_images_for_endpoint.append(processed_img)
+                    log.info(
+                        f"第 {idx}/{len(images_to_process)} 张图片已压缩: "
+                        f"{original_size / 1024:.1f}KB -> {len(processed_bytes) / 1024:.1f}KB"
+                    )
+                except Exception as e:
+                    log.error(f"第 {idx}/{len(images_to_process)} 张图片压缩失败，使用原始数据: {e}")
+                    sanitized_images_for_endpoint.append(img_data)
 
         # 复用核心生成逻辑。从此方法抛出的任何异常都将由 generate_response 捕获。
         return await self._execute_generation_cycle(
@@ -1397,6 +1414,31 @@ class GeminiService:
 
             raw_ai_response = final_text.strip()
 
+            # 思考功能可能耗尽所有输出token导致无文本输出，此时关闭思考重试一次
+            if not raw_ai_response and final_thought and thinking_config_data:
+                log.warning(
+                    "模型将所有输出token用于思考，未生成文本回复。"
+                    "正在关闭思考功能重试..."
+                )
+                try:
+                    gen_config.thinking_config = None
+                    retry_response = await client.aio.models.generate_content(
+                        model=resolved_api_model,
+                        contents=conversation_history,
+                        config=gen_config,
+                    )
+                    if retry_response and retry_response.parts:
+                        for part in retry_response.parts:
+                            if hasattr(part, "text") and part.text:
+                                raw_ai_response += part.text
+                        raw_ai_response = raw_ai_response.strip()
+                    if raw_ai_response:
+                        log.info("重试成功，已获取文本回复。")
+                    else:
+                        log.warning("重试后仍未获得有效文本回复。")
+                except Exception as retry_e:
+                    log.error(f"关闭思考重试时出错: {retry_e}")
+
             if raw_ai_response:
                 from src.chat.services.context_service import context_service
 
@@ -1578,7 +1620,10 @@ class GeminiService:
         ):
             # 使用自定义端点
             log.info(f"正在为自定义端点创建客户端: {endpoint_config['base_url']}")
-            http_options = types.HttpOptions(base_url=endpoint_config["base_url"])
+            http_options = types.HttpOptions(
+                base_url=endpoint_config["base_url"],
+                timeout=90_000,
+            )
             client = genai.Client(
                 api_key=endpoint_config["api_key"], http_options=http_options
             )
@@ -1653,7 +1698,10 @@ class GeminiService:
             return None
 
         # 创建自定义端点客户端
-        http_options = types.HttpOptions(base_url=endpoint_config["base_url"])
+        http_options = types.HttpOptions(
+            base_url=endpoint_config["base_url"],
+            timeout=90_000,
+        )
         client = genai.Client(
             api_key=endpoint_config["api_key"], http_options=http_options
         )
@@ -1779,7 +1827,10 @@ class GeminiService:
             return None
 
         # 创建自定义端点客户端
-        http_options = types.HttpOptions(base_url=endpoint_config["base_url"])
+        http_options = types.HttpOptions(
+            base_url=endpoint_config["base_url"],
+            timeout=90_000,
+        )
         client = genai.Client(
             api_key=endpoint_config["api_key"], http_options=http_options
         )
@@ -1846,7 +1897,10 @@ class GeminiService:
             return None
 
         # 创建自定义端点客户端
-        http_options = types.HttpOptions(base_url=endpoint_config["base_url"])
+        http_options = types.HttpOptions(
+            base_url=endpoint_config["base_url"],
+            timeout=90_000,
+        )
         client = genai.Client(
             api_key=endpoint_config["api_key"], http_options=http_options
         )

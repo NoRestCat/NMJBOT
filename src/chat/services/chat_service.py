@@ -1,13 +1,19 @@
 # -*- coding: utf-8 -*-
 
 import discord
+import json
 import logging
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, List
 import discord.abc
 
 # 导入所需的服务
 from src.chat.services.gemini_service import gemini_service
+from src.chat.services.deepseek_service import deepseek_service
+from src.chat.services.siliconflow_service import siliconflow_service
+from src.chat.services.openai_service import openai_service
 from src.chat.services.context_service_test import get_context_service  # 导入测试服务
+from src.chat.services.model_router import model_router
+from src.chat.services.zhipu_chat_service import gemini_style_conversation_to_openai_messages
 from src.chat.features.world_book.services.world_book_service import world_book_service
 from src.chat.features.affection.service.affection_service import affection_service
 from src.chat.features.odysseia_coin.service.coin_service import coin_service
@@ -188,7 +194,8 @@ class ChatService:
 
             # --- 获取当前设置的AI模型 ---
             current_model = await chat_settings_service.get_current_ai_model()
-            log.info(f"当前使用的AI模型: {current_model}")
+            model_type = model_router.get_model_type(current_model)
+            log.info(f"当前使用的AI模型: {current_model} (类型: {model_type})")
 
             # --- [新增] 根据上下文确定用于工具设置的用户ID ---
             user_id_for_settings: Optional[str] = None
@@ -201,24 +208,87 @@ class ChatService:
                 log.info("消息不在帖子中，将使用默认工具集。")
             # --- [结束] ---
 
-            ai_response = await gemini_service.generate_response(
-                author.id,
-                guild_id,
-                message=user_content,
-                channel=message.channel,
-                replied_message=replied_content,
-                images=image_data_list if image_data_list else None,
-                user_name=author.display_name,
-                channel_context=channel_context,
-                world_book_entries=world_book_entries,
-                personal_summary=personal_summary,
-                affection_status=affection_status,
-                user_profile_data=user_profile_data,
-                guild_name=guild_name,
-                location_name=location_name,
-                model_name=current_model,  # 传递模型名称
-                user_id_for_settings=user_id_for_settings,  # 传递用于工具设置的用户ID
-            )
+            # --- 根据模型类型调用相应的服务 ---
+            if model_type == "deepseek":
+                # DeepSeek 模型使用 OpenAI 兼容接口
+                ai_response = await self._generate_with_deepseek(
+                    user_id=author.id,
+                    guild_id=guild_id,
+                    message=user_content,
+                    channel=message.channel,
+                    replied_message=replied_content,
+                    images=image_data_list if image_data_list else None,
+                    user_name=author.display_name,
+                    channel_context=channel_context,
+                    world_book_entries=world_book_entries,
+                    personal_summary=personal_summary,
+                    affection_status=affection_status,
+                    user_profile_data=user_profile_data,
+                    guild_name=guild_name,
+                    location_name=location_name,
+                    model_name=current_model,
+                    user_id_for_settings=user_id_for_settings,
+                )
+            elif model_type == "siliconflow":
+                # 硅基流动 GLM-5 模型使用 OpenAI 兼容接口
+                ai_response = await self._generate_with_siliconflow(
+                    user_id=author.id,
+                    guild_id=guild_id,
+                    message=user_content,
+                    channel=message.channel,
+                    replied_message=replied_content,
+                    images=image_data_list if image_data_list else None,
+                    user_name=author.display_name,
+                    channel_context=channel_context,
+                    world_book_entries=world_book_entries,
+                    personal_summary=personal_summary,
+                    affection_status=affection_status,
+                    user_profile_data=user_profile_data,
+                    guild_name=guild_name,
+                    location_name=location_name,
+                    model_name=current_model,
+                    user_id_for_settings=user_id_for_settings,
+                )
+            elif model_type == "openai":
+                # 通用 OpenAI 兼容接口
+                ai_response = await self._generate_with_openai(
+                    user_id=author.id,
+                    guild_id=guild_id,
+                    message=user_content,
+                    channel=message.channel,
+                    replied_message=replied_content,
+                    images=image_data_list if image_data_list else None,
+                    user_name=author.display_name,
+                    channel_context=channel_context,
+                    world_book_entries=world_book_entries,
+                    personal_summary=personal_summary,
+                    affection_status=affection_status,
+                    user_profile_data=user_profile_data,
+                    guild_name=guild_name,
+                    location_name=location_name,
+                    model_name=current_model,
+                    user_id_for_settings=user_id_for_settings,
+                )
+            else:
+                # Gemini 和智谱模型使用现有逻辑
+                ai_response = await gemini_service.generate_response(
+                    author.id,
+                    guild_id,
+                    message=user_content,
+                    channel=message.channel,
+                    replied_message=replied_content,
+                    images=image_data_list if image_data_list else None,
+                    user_name=author.display_name,
+                    channel_context=channel_context,
+                    world_book_entries=world_book_entries,
+                    personal_summary=personal_summary,
+                    affection_status=affection_status,
+                    user_profile_data=user_profile_data,
+                    guild_name=guild_name,
+                    location_name=location_name,
+                    model_name=current_model,  # 传递模型名称
+                    user_id_for_settings=user_id_for_settings,  # 传递用于工具设置的用户ID
+                )
 
             if not ai_response:
                 log.info(f"AI服务未返回回复（可能由于冷却），跳过用户 {author.id}。")
@@ -262,10 +332,417 @@ class ChatService:
             log.error(f"[ChatService] 处理聊天消息时出错: {e}", exc_info=True)
             return "抱歉，处理你的消息时出现了问题，请稍后再试。"
 
+    async def _generate_with_deepseek(
+        self,
+        user_id: int,
+        guild_id: int,
+        message: str,
+        channel: Optional[Any] = None,
+        replied_message: Optional[str] = None,
+        images: Optional[List[Dict]] = None,
+        user_name: str = "用户",
+        channel_context: Optional[List[Dict]] = None,
+        world_book_entries: Optional[List[Dict]] = None,
+        personal_summary: Optional[str] = None,
+        affection_status: Optional[Dict[str, Any]] = None,
+        user_profile_data: Optional[Dict[str, Any]] = None,
+        guild_name: str = "未知服务器",
+        location_name: str = "未知位置",
+        model_name: str = "deepseek-v4-flash",
+        user_id_for_settings: Optional[str] = None,
+    ) -> str:
+        """
+        使用 DeepSeek AI 生成回复。
+        DeepSeek 使用 OpenAI 兼容接口，因此可以使用与智谱类似的逻辑。
+        """
+        from src.chat.services.prompt_service import prompt_service
+        from src.chat.services.context_service import context_service
+
+        try:
+            # 构建对话提示
+            final_conversation = await prompt_service.build_chat_prompt(
+                user_name=user_name,
+                message=message,
+                replied_message=replied_message,
+                images=images,
+                channel_context=channel_context,
+                world_book_entries=world_book_entries,
+                affection_status=affection_status,
+                personal_summary=personal_summary,
+                user_profile_data=user_profile_data,
+                guild_name=guild_name,
+                location_name=location_name,
+                model_name=model_name,
+                channel=channel,
+            )
+            
+            # 转换为 OpenAI 格式的消息
+            oai_messages = gemini_style_conversation_to_openai_messages(
+                final_conversation
+            )
+            if not oai_messages:
+                return "上下文为空，无法生成回复。"
+
+            if DEBUG_CONFIG["LOG_AI_FULL_CONTEXT"]:
+                log.info(
+                    "--- DeepSeek OpenAI messages ---\n%s",
+                    str(oai_messages),
+                )
+
+            # 获取 DeepSeek 模型专属配置
+            ds_model_config = app_config.DEEPSEEK_MODELS.get(model_name, {})
+            ds_temperature = ds_model_config.get("temperature", 1.0)
+            ds_thinking = ds_model_config.get("thinking", False)
+            ds_reasoning_effort = ds_model_config.get("reasoning_effort")
+
+            # 调用 DeepSeek API（含工具调用循环）
+            raw_text, called_tools = await self._execute_openai_tool_loop(
+                messages=oai_messages,
+                generate_fn=lambda **kw: deepseek_service.generate_response(
+                    model=model_name,
+                    temperature=ds_temperature,
+                    thinking=ds_thinking,
+                    reasoning_effort=ds_reasoning_effort,
+                    **kw,
+                ),
+                provider="deepseek",
+                channel=channel,
+                user_id=user_id,
+                user_id_for_settings=user_id_for_settings,
+                model_name=model_name,
+            )
+
+            # 统计模型使用次数
+            await chat_settings_service.increment_model_usage(model_name)
+
+            if not raw_text:
+                log.error(f"DeepSeek API 未返回有效文本")
+                return "抱歉，DeepSeek 模型调用出错了，请稍后再试。"
+
+            # 更新用户对话历史
+            await context_service.update_user_conversation_history(
+                user_id, guild_id, message if message else "", raw_text
+            )
+
+            # 格式化响应
+            formatted = self._format_ai_response(raw_text)
+
+            # 清空工具列表
+            gemini_service.last_called_tools = []
+
+            return formatted
+        except ValueError as e:
+            log.error(f"DeepSeek 配置错误: {e}", exc_info=True)
+            return str(e)
+        except Exception as e:
+            log.error(f"DeepSeek 生成失败: {e}", exc_info=True)
+            return "抱歉，DeepSeek 模型调用出错了，请稍后再试。"
+
+    async def _generate_with_siliconflow(
+        self,
+        user_id: int,
+        guild_id: int,
+        message: str,
+        channel: Optional[Any] = None,
+        replied_message: Optional[str] = None,
+        images: Optional[List[Dict]] = None,
+        user_name: str = "用户",
+        channel_context: Optional[List[Dict]] = None,
+        world_book_entries: Optional[List[Dict]] = None,
+        personal_summary: Optional[str] = None,
+        affection_status: Optional[Dict[str, Any]] = None,
+        user_profile_data: Optional[Dict[str, Any]] = None,
+        guild_name: str = "未知服务器",
+        location_name: str = "未知位置",
+        model_name: str = "glm-5-siliconflow",
+        user_id_for_settings: Optional[str] = None,
+    ) -> str:
+        """
+        使用硅基流动 GLM-5 生成回复。
+        硅基流动使用 OpenAI 兼容接口。
+        """
+        from src.chat.services.prompt_service import prompt_service
+        from src.chat.services.context_service import context_service
+
+        try:
+            # 构建对话提示
+            final_conversation = await prompt_service.build_chat_prompt(
+                user_name=user_name,
+                message=message,
+                replied_message=replied_message,
+                images=images,
+                channel_context=channel_context,
+                world_book_entries=world_book_entries,
+                affection_status=affection_status,
+                personal_summary=personal_summary,
+                user_profile_data=user_profile_data,
+                guild_name=guild_name,
+                location_name=location_name,
+                model_name=model_name,
+                channel=channel,
+            )
+            
+            # 转换为 OpenAI 格式的消息
+            oai_messages = gemini_style_conversation_to_openai_messages(
+                final_conversation
+            )
+            if not oai_messages:
+                return "上下文为空，无法生成回复。"
+
+            if DEBUG_CONFIG["LOG_AI_FULL_CONTEXT"]:
+                log.info(
+                    "--- 硅基流动 OpenAI messages ---\n%s",
+                    str(oai_messages),
+                )
+
+            # 调用硅基流动 API（含工具调用循环）
+            raw_text, called_tools = await self._execute_openai_tool_loop(
+                messages=oai_messages,
+                generate_fn=lambda **kw: siliconflow_service.generate_response(
+                    model=model_name,
+                    temperature=1.0,
+                    **kw,
+                ),
+                provider="siliconflow",
+                channel=channel,
+                user_id=user_id,
+                user_id_for_settings=user_id_for_settings,
+                model_name=model_name,
+            )
+
+            # 统计模型使用次数
+            await chat_settings_service.increment_model_usage(model_name)
+
+            if not raw_text:
+                log.error(f"硅基流动 API 未返回有效文本")
+                return "抱歉，硅基流动模型调用出错了，请稍后再试。"
+
+            # 更新用户对话历史
+            await context_service.update_user_conversation_history(
+                user_id, guild_id, message if message else "", raw_text
+            )
+
+            # 格式化响应
+            formatted = self._format_ai_response(raw_text)
+
+            # 清空工具列表
+            gemini_service.last_called_tools = []
+
+            return formatted
+        except ValueError as e:
+            log.error(f"硅基流动配置错误: {e}", exc_info=True)
+            return str(e)
+        except Exception as e:
+            log.error(f"硅基流动生成失败: {e}", exc_info=True)
+            return "抱歉，硅基流动模型调用出错了，请稍后再试。"
+
+    async def _generate_with_openai(
+        self,
+        user_id: int,
+        guild_id: int,
+        message: str,
+        channel: Optional[Any] = None,
+        replied_message: Optional[str] = None,
+        images: Optional[List[Dict]] = None,
+        user_name: str = "用户",
+        channel_context: Optional[List[Dict]] = None,
+        world_book_entries: Optional[List[Dict]] = None,
+        personal_summary: Optional[str] = None,
+        affection_status: Optional[Dict[str, Any]] = None,
+        user_profile_data: Optional[Dict[str, Any]] = None,
+        guild_name: str = "未知服务器",
+        location_name: str = "未知位置",
+        model_name: str = "openai-custom-1",
+        user_id_for_settings: Optional[str] = None,
+    ) -> str:
+        """
+        使用通用 OpenAI 兼容 API 生成回复。
+        支持用户自定义的 Base URL、API Key 和模型名称。
+        """
+        from src.chat.services.prompt_service import prompt_service
+        from src.chat.services.context_service import context_service
+
+        try:
+            # 构建对话提示
+            final_conversation = await prompt_service.build_chat_prompt(
+                user_name=user_name,
+                message=message,
+                replied_message=replied_message,
+                images=images,
+                channel_context=channel_context,
+                world_book_entries=world_book_entries,
+                affection_status=affection_status,
+                personal_summary=personal_summary,
+                user_profile_data=user_profile_data,
+                guild_name=guild_name,
+                location_name=location_name,
+                model_name=model_name,
+                channel=channel,
+            )
+
+            # 转换为 OpenAI 格式的消息
+            oai_messages = gemini_style_conversation_to_openai_messages(
+                final_conversation
+            )
+            if not oai_messages:
+                return "上下文为空，无法生成回复。"
+
+            if DEBUG_CONFIG["LOG_AI_FULL_CONTEXT"]:
+                log.info(
+                    "--- OpenAI 兼容 API messages ---\n%s",
+                    str(oai_messages),
+                )
+
+            # 调用 OpenAI 兼容 API（含工具调用循环）
+            raw_text, called_tools = await self._execute_openai_tool_loop(
+                messages=oai_messages,
+                generate_fn=lambda **kw: openai_service.generate_response(
+                    model_alias=model_name,
+                    temperature=1.0,
+                    **kw,
+                ),
+                provider="openai",
+                channel=channel,
+                user_id=user_id,
+                user_id_for_settings=user_id_for_settings,
+                model_name=model_name,
+            )
+
+            # 统计模型使用次数
+            await chat_settings_service.increment_model_usage(model_name)
+
+            if not raw_text:
+                log.error(f"OpenAI 兼容 API 未返回有效文本")
+                return "抱歉，OpenAI 兼容模型调用出错了，请稍后再试。"
+
+            # 更新用户对话历史
+            await context_service.update_user_conversation_history(
+                user_id, guild_id, message if message else "", raw_text
+            )
+
+            # 格式化响应
+            formatted = self._format_ai_response(raw_text)
+
+            # 清空工具列表
+            gemini_service.last_called_tools = []
+
+            return formatted
+        except ValueError as e:
+            log.error(f"OpenAI 兼容 API 配置错误: {e}", exc_info=True)
+            return str(e)
+        except Exception as e:
+            log.error(f"OpenAI 兼容 API 生成失败: {e}", exc_info=True)
+            return "抱歉，OpenAI 兼容模型调用出错了，请稍后再试。"
+
+    # ── OpenAI 兼容工具调用循环 ──────────────────────────────
+
+    async def _execute_openai_tool_loop(
+        self,
+        messages: List[Dict],
+        generate_fn,
+        provider: str,
+        channel: Optional[Any],
+        user_id: int,
+        user_id_for_settings: Optional[str],
+        model_name: str,
+    ) -> tuple:
+        """
+        执行 OpenAI 兼容的工具调用循环。
+
+        Args:
+            messages: 初始对话消息列表（会被原地修改）
+            generate_fn: API 调用函数，签名 (messages, tools) -> Dict (API response)
+            provider: 模型 provider 类型
+            channel: Discord 频道
+            user_id: 当前用户 ID
+            user_id_for_settings: 工具设置所属用户 ID
+            model_name: 模型名称（日志用）
+
+        Returns:
+            (final_text: Optional[str], called_tool_names: List[str])
+            final_text 为 None 表示超出最大调用次数
+        """
+        tool_service = gemini_service.tool_service
+        tools = await tool_service.get_tools_for_llm(provider, user_id_for_settings)
+        has_tools = bool(tools)
+
+        max_calls = 5
+        called_tools: List[str] = []
+
+        for i in range(max_calls):
+            kwargs = {"messages": messages}
+            if has_tools:
+                kwargs["tools"] = tools
+
+            response = await generate_fn(**kwargs)
+
+            if not response or "choices" not in response or not response["choices"]:
+                log.error(f"[工具循环] 模型 {model_name} 返回空响应")
+                return None, called_tools
+
+            choice = response["choices"][0]
+            finish_reason = choice.get("finish_reason", "stop")
+            msg = choice.get("message", {})
+
+            # 非工具调用 → 返回文本
+            if finish_reason != "tool_calls" or "tool_calls" not in msg:
+                content = msg.get("content", "") or ""
+                return content.strip() if content else None, called_tools
+
+            # 处理工具调用
+            tool_calls = msg.get("tool_calls", [])
+            if not tool_calls:
+                return None, called_tools
+
+            log.info(
+                f"[工具循环] 第 {i + 1}/{max_calls} 轮: "
+                f"模型请求调用 {len(tool_calls)} 个工具"
+            )
+
+            # 添加 assistant 消息（含 tool_calls）
+            messages.append({
+                "role": "assistant",
+                "content": msg.get("content"),
+                "tool_calls": tool_calls,
+            })
+
+            for tc in tool_calls:
+                tc_id = tc.get("id", "")
+                tc_name = tc.get("function", {}).get("name", "unknown")
+                try:
+                    tc_args = json.loads(
+                        tc.get("function", {}).get("arguments", "{}")
+                    )
+                except (json.JSONDecodeError, TypeError):
+                    tc_args = {}
+
+                called_tools.append(tc_name)
+                log.info(f"  → 执行工具: {tc_name}")
+
+                result = await tool_service.execute_tool_call_generic(
+                    tool_name=tc_name,
+                    tool_args=tc_args,
+                    channel=channel,
+                    user_id=user_id,
+                    user_id_for_settings=user_id_for_settings,
+                )
+
+                messages.append({
+                    "role": "tool",
+                    "tool_call_id": tc_id,
+                    "content": json.dumps(result, ensure_ascii=False),
+                })
+
+            if i == max_calls - 1:
+                log.warning(f"[工具循环] 达到最大调用次数 {max_calls}，终止。")
+                return None, called_tools
+
+        return None, called_tools
+
     def _format_ai_response(self, ai_response: str) -> str:
         """清理和格式化AI的原始回复。"""
         # 移除可能包含的自身名字前缀
-        bot_name_prefix = "类脑娘:"
+        bot_name_prefix = "糯米姬:"
         if ai_response.startswith(bot_name_prefix):
             ai_response = ai_response[len(bot_name_prefix) :].lstrip()
         # 将多段回复的双换行符替换为单换行符

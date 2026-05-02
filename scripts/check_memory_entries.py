@@ -13,8 +13,7 @@ sys.path.append(os.path.join(os.path.dirname(__file__), "..", "src"))
 
 # --- 延后导入 ---
 # 现在可以安全地导入项目模块了
-from chat.services.gemini_service import gemini_service  # noqa
-from chat.config.chat_config import SUMMARY_MODEL, GEMINI_SUMMARY_GEN_CONFIG  # noqa
+from chat.services.summary_service import summary_service  # noqa
 
 
 # --- 配置 ---
@@ -184,7 +183,7 @@ async def fix_memory_entries():
     REDUCTION_PROMPT_TEMPLATE = (
         "任务：你是一个记忆精简机器人。你的唯一目标是将一份过长的用户记忆摘要，严格地压缩到{target_count}条以内。\n\n"
         "**核心原则:**\n"
-        "1. **识别核心**: 从【过长的记忆摘要】中，识别出最核心、最持久、最能代表用户与类脑娘关系的关键记忆。\n"
+        "1. **识别核心**: 从【过长的记忆摘要】中，识别出最核心、最持久、最能代表用户与糯米姬关系的关键记忆。\n"
         "2. **无情舍弃**: 大胆地、无情地舍弃那些琐碎、重复、短期或不再重要的信息。你的目标是“精简”，而不是“完整”。\n"
         "3. **合并同类**: 将性质相似或相关的记忆点合并成一个更概括性的条目。\n\n"
         "**强制规则 (必须严格遵守):**\n"
@@ -258,10 +257,8 @@ async def fix_memory_entries():
 
             try:
                 # 调用 AI 生成新摘要
-                new_summary = await gemini_service.generate_simple_response(
+                new_summary = await summary_service.generate_summary(
                     prompt=prompt,
-                    generation_config=GEMINI_SUMMARY_GEN_CONFIG,
-                    model_name=SUMMARY_MODEL,
                 )
 
                 if not new_summary:

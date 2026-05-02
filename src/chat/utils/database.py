@@ -572,6 +572,21 @@ class ChatDatabaseManager:
                 );
             """)
 
+            # --- 人设模板表 ---
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS persona_templates (
+                    id TEXT PRIMARY KEY,
+                    display_name TEXT NOT NULL,
+                    system_prompt TEXT NOT NULL,
+                    jailbreak_user_prompt TEXT DEFAULT '',
+                    jailbreak_model_response TEXT DEFAULT '',
+                    final_instruction TEXT DEFAULT '',
+                    is_editable INTEGER NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            """)
+
             conn.commit()
             log.info(f"数据库表在 {self.db_path} 同步初始化成功。")
         except sqlite3.Error as e:
@@ -1081,6 +1096,51 @@ class ChatDatabaseManager:
         """
         await self._execute(self._db_transaction, query, (key, value), commit=True)
         log.info(f"已更新全局设置: {key} = {value}")
+
+    async def delete_global_setting(self, key: str) -> None:
+        """删除一个全局设置。"""
+        query = "DELETE FROM global_settings WHERE key = ?"
+        await self._execute(self._db_transaction, query, (key,), commit=True)
+        log.info(f"已删除全局设置: {key}")
+
+    # --- AI Model API Key Management ---
+
+    async def get_model_api_key(self, model: str) -> Optional[str]:
+        """
+        获取指定模型的 API Key。
+        
+        Args:
+            model: 模型名称（如 "gemini-2.5-flash", "glm-5"）
+            
+        Returns:
+            API Key 字符串，如果未设置则返回 None
+        """
+        key_name = f"api_key_{model}"
+        return await self.get_global_setting(key_name)
+
+    async def set_model_api_key(self, model: str, api_key: str) -> None:
+        """
+        设置指定模型的 API Key。
+        
+        Args:
+            model: 模型名称（如 "gemini-2.5-flash", "glm-5"）
+            api_key: API Key 字符串
+        """
+        key_name = f"api_key_{model}"
+        await self.set_global_setting(key_name, api_key)
+        log.info(f"已为模型 {model} 设置 API Key")
+
+    async def delete_model_api_key(self, model: str) -> None:
+        """
+        删除指定模型的 API Key。
+        
+        Args:
+            model: 模型名称（如 "gemini-2.5-flash", "glm-5"）
+        """
+        key_name = f"api_key_{model}"
+        query = "DELETE FROM global_settings WHERE key = ?"
+        await self._execute(self._db_transaction, query, (key_name,), commit=True)
+        log.info(f"已删除模型 {model} 的 API Key")
 
     async def get_global_chat_config(self, guild_id: int) -> Optional[sqlite3.Row]:
         """获取服务器的全局聊天配置。"""
@@ -1646,6 +1706,115 @@ class ChatDatabaseManager:
         """
         await self._execute(self._db_transaction, query, (date, user_id), commit=True)
         log.info(f"已更新用户 {user_id} 的红包领取日期为 {date}")
+
+
+    # ── 人设模板管理 ──────────────────────────────────────────
+
+    async def seed_default_personas(self) -> None:
+        """首次启动时写入3个默认人设模板（仅当表为空时）"""
+        import copy
+        from src.chat.config.prompts import PROMPT_CONFIG
+
+        query_count = "SELECT COUNT(*) as cnt FROM persona_templates"
+        row = await self._execute(self._db_transaction, query_count, fetch="one")
+        if row and row["cnt"] > 0:
+            return
+
+        default = PROMPT_CONFIG.get("default", {})
+        base = {
+            "system_prompt": default.get("SYSTEM_PROMPT", ""),
+            "jailbreak_user_prompt": default.get("JAILBREAK_USER_PROMPT", ""),
+            "jailbreak_model_response": default.get("JAILBREAK_MODEL_RESPONSE", ""),
+            "final_instruction": default.get("JAILBREAK_FINAL_INSTRUCTION", ""),
+        }
+
+        personas = [
+            ("default", "默认女仆", False),
+            ("custom-1", "自定义人设 #1", True),
+            ("custom-2", "自定义人设 #2", True),
+        ]
+
+        for pid, display_name, editable in personas:
+            prompt = copy.deepcopy(base)
+            if pid != "default":
+                prompt["system_prompt"] = prompt["system_prompt"].replace(
+                    "名称: 糯米姬", f"名称: 糯米姬 ({display_name})"
+                )
+            await self._upsert_persona(pid, display_name, prompt, editable)
+
+        log.info("已写入 3 个默认人设模板。")
+
+    async def _upsert_persona(
+        self, pid: str, display_name: str, prompt: dict, is_editable: bool
+    ) -> None:
+        query = """
+            INSERT INTO persona_templates
+                (id, display_name, system_prompt, jailbreak_user_prompt,
+                 jailbreak_model_response, final_instruction, is_editable)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                display_name = excluded.display_name,
+                system_prompt = excluded.system_prompt,
+                jailbreak_user_prompt = excluded.jailbreak_user_prompt,
+                jailbreak_model_response = excluded.jailbreak_model_response,
+                final_instruction = excluded.final_instruction;
+        """
+        await self._execute(
+            self._db_transaction,
+            query,
+            (
+                pid,
+                display_name,
+                prompt["system_prompt"],
+                prompt["jailbreak_user_prompt"],
+                prompt["jailbreak_model_response"],
+                prompt["final_instruction"],
+                1 if is_editable else 0,
+            ),
+            commit=True,
+        )
+
+    async def get_all_personas(self) -> List[Dict[str, Any]]:
+        """获取所有人设模板"""
+        query = "SELECT * FROM persona_templates ORDER BY id"
+        rows = await self._execute(self._db_transaction, query, fetch="all")
+        return [dict(r) for r in (rows or [])]
+
+    async def get_persona(self, persona_id: str) -> Optional[Dict[str, Any]]:
+        """获取单个人设模板"""
+        query = "SELECT * FROM persona_templates WHERE id = ?"
+        row = await self._execute(
+            self._db_transaction, query, (persona_id,), fetch="one"
+        )
+        return dict(row) if row else None
+
+    async def update_persona(
+        self, persona_id: str, display_name: str,
+        system_prompt: str, final_instruction: str
+    ) -> None:
+        """更新人设模板（仅可编辑的）"""
+        query = """
+            UPDATE persona_templates
+            SET display_name = ?, system_prompt = ?, final_instruction = ?,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND is_editable = 1
+        """
+        await self._execute(
+            self._db_transaction,
+            query,
+            (display_name, system_prompt, final_instruction, persona_id),
+            commit=True,
+        )
+        log.info(f"人设模板 '{persona_id}' 已更新。")
+
+    async def get_current_persona_id(self) -> str:
+        """获取当前选中的人设 ID"""
+        val = await self.get_global_setting("active_persona")
+        return val if val else "default"
+
+    async def set_current_persona_id(self, persona_id: str) -> None:
+        """设置当前选中的人设"""
+        await self.set_global_setting("active_persona", persona_id)
 
 
 def get_database_url(sync: bool = False) -> str:

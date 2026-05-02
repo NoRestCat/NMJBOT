@@ -367,6 +367,15 @@ class GuidanceBot(commands.Bot):
         except Exception as e:
             log.error(f"同步命令时出错: {e}", exc_info=True)
 
+        # 初始化默认人设模板
+        from src.chat.utils.database import chat_db_manager
+
+        try:
+            await chat_db_manager.seed_default_personas()
+            log.info("人设模板已初始化。")
+        except Exception as e:
+            log.error(f"初始化人设模板失败: {e}", exc_info=True)
+
         log.info("--------------------")
         log.info("--- 启动成功 ---")
 

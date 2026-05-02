@@ -65,7 +65,9 @@ else:
 GEMINI_MODEL = "gemini-2.5-flash"
 
 # 用于个人记忆摘要的模型。
-SUMMARY_MODEL = "gemini-2.5-flash-custom"
+# 可通过环境变量 SUMMARY_MODEL 覆盖，支持任意 OpenAI 兼容模型。
+# 例如: deepseek-v4-flash, glm-5-siliconflow, openai-custom-1, gemini-2.5-flash-custom
+SUMMARY_MODEL = os.getenv("SUMMARY_MODEL", "gemini-2.5-flash-custom")
 
 # --- 自定义 Gemini 端点配置 ---
 # 用于通过自定义 URL (例如公益站) 调用模型
@@ -80,6 +82,11 @@ CUSTOM_GEMINI_ENDPOINTS = {
         "base_url": os.getenv("CUSTOM_GEMINI_URL"),
         "api_key": os.getenv("CUSTOM_GEMINI_API_KEY"),
         "model_name": "gemini-3-pro-preview",
+    },
+    "gemini-3.1-pro-preview-custom": {
+        "base_url": os.getenv("CUSTOM_GEMINI_URL"),
+        "api_key": os.getenv("CUSTOM_GEMINI_API_KEY"),
+        "model_name": "gemini-3.1-pro-preview",
     },
     "gemini-2.5-pro-custom": {
         "base_url": os.getenv("CUSTOM_GEMINI_URL"),
@@ -104,6 +111,112 @@ ZHIPU_GENERATION_CONFIG = _zhipu_glm.GENERATION_CONFIG
 ZHIPU_REQUEST_TIMEOUT = _zhipu_glm.REQUEST_TIMEOUT
 # 与 src.config.AVAILABLE_AI_MODELS 中字符串一致，用于路由到智谱通道（定义在 zhipu_glm_config）
 ZHIPU_UI_MODEL_IDS = _zhipu_glm.ZHIPU_UI_MODEL_IDS
+
+# --- DeepSeek AI 配置 ---
+# DeepSeek API 端点
+DEEPSEEK_API_BASE_URL = os.getenv("DEEPSEEK_API_BASE_URL", "https://api.deepseek.com")
+# DeepSeek API Key（可通过环境变量或数据库配置）
+DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY", "")
+# DeepSeek 模型配置
+# deepseek-chat / deepseek-reasoner 将于 2026/07/24 弃用，保留兼容
+DEEPSEEK_MODELS = {
+    "deepseek-v4-flash": {
+        "name": "DeepSeek-V4 Flash (非思考模式)",
+        "max_tokens": 65536,
+        "thinking": False,
+    },
+    "deepseek-v4-pro": {
+        "name": "DeepSeek-V4 Pro (思考模式)",
+        "max_tokens": 65536,
+        "thinking": True,
+        "reasoning_effort": "high",
+    },
+    # 旧模型名兼容
+    "deepseek-chat": {
+        "name": "DeepSeek-V4 Flash (非思考模式)",
+        "max_tokens": 65536,
+        "thinking": False,
+    },
+    "deepseek-reasoner": {
+        "name": "DeepSeek-V4 Pro (思考模式)",
+        "max_tokens": 65536,
+        "thinking": True,
+        "reasoning_effort": "high",
+    },
+}
+# DeepSeek 请求超时（秒）
+DEEPSEEK_REQUEST_TIMEOUT = 60
+
+# --- 自定义 DeepSeek 端点配置 ---
+# 用于通过自定义 URL 调用 DeepSeek 模型
+# 格式: "模型别名": {"base_url": "...", "api_key": "..."}
+CUSTOM_DEEPSEEK_ENDPOINTS = {
+    "deepseek-v4-flash": {
+        "base_url": os.getenv("CUSTOM_DEEPSEEK_URL"),
+        "api_key": os.getenv("CUSTOM_DEEPSEEK_API_KEY"),
+    },
+    "deepseek-v4-pro": {
+        "base_url": os.getenv("CUSTOM_DEEPSEEK_URL"),
+        "api_key": os.getenv("CUSTOM_DEEPSEEK_API_KEY"),
+    },
+    # 旧模型名兼容
+    "deepseek-chat": {
+        "base_url": os.getenv("CUSTOM_DEEPSEEK_URL"),
+        "api_key": os.getenv("CUSTOM_DEEPSEEK_API_KEY"),
+    },
+    "deepseek-reasoner": {
+        "base_url": os.getenv("CUSTOM_DEEPSEEK_URL"),
+        "api_key": os.getenv("CUSTOM_DEEPSEEK_API_KEY"),
+    },
+}
+
+# --- 硅基流动 GLM-5 配置 ---
+# 硅基流动 API 端点
+SILICONFLOW_API_BASE_URL = os.getenv("SILICONFLOW_API_BASE_URL", "https://api.siliconflow.cn/v1")
+# 硅基流动 API Key（可通过环境变量或数据库配置）
+SILICONFLOW_API_KEY = os.getenv("SILICONFLOW_API_KEY", "")
+# 硅基流动 GLM-5 模型配置
+SILICONFLOW_MODELS = {
+    "glm-5-siliconflow": {
+        "name": "GLM-5 (硅基流动)",
+        "model_name": "Pro/zai-org/GLM-5",
+        "max_tokens": 65536,
+    },
+}
+# 硅基流动请求超时（秒）
+SILICONFLOW_REQUEST_TIMEOUT = 60
+
+# --- 自定义硅基流动端点配置 ---
+# 用于通过自定义 URL 调用硅基流动 GLM-5 模型
+# 格式: "模型别名": {"base_url": "...", "api_key": "..."}
+CUSTOM_SILICONFLOW_ENDPOINTS = {
+    "glm-5-siliconflow": {
+        "base_url": os.getenv("CUSTOM_SILICONFLOW_URL"),
+        "api_key": os.getenv("CUSTOM_SILICONFLOW_API_KEY"),
+    },
+}
+
+# --- OpenAI 兼容接口默认端点配置 ---
+# 用于通用 OpenAI 兼容 API 的默认配置
+# 实际的 base_url / api_key / model_name 可通过 Discord 设置的 UI 界面或数据库配置
+# 格式: "模型别名": {"base_url": "...", "api_key": "...", "model_name": "..."}
+OPENAI_COMPATIBLE_DEFAULT_ENDPOINTS = {
+    "openai-custom-1": {
+        "base_url": os.getenv("OPENAI_CUSTOM_1_BASE_URL", ""),
+        "api_key": os.getenv("OPENAI_CUSTOM_1_API_KEY", ""),
+        "model_name": os.getenv("OPENAI_CUSTOM_1_MODEL", ""),
+    },
+    "openai-custom-2": {
+        "base_url": os.getenv("OPENAI_CUSTOM_2_BASE_URL", ""),
+        "api_key": os.getenv("OPENAI_CUSTOM_2_API_KEY", ""),
+        "model_name": os.getenv("OPENAI_CUSTOM_2_MODEL", ""),
+    },
+    "openai-custom-3": {
+        "base_url": os.getenv("OPENAI_CUSTOM_3_BASE_URL", ""),
+        "api_key": os.getenv("OPENAI_CUSTOM_3_API_KEY", ""),
+        "model_name": os.getenv("OPENAI_CUSTOM_3_MODEL", ""),
+    },
+}
 
 # --- ComfyUI 图像生成配置 ---
 COMFYUI_CONFIG = {
@@ -207,7 +320,7 @@ MODEL_GENERATION_CONFIG = {
         "max_output_tokens": 6000,
         "thinking_config": {
             "include_thoughts": True,
-            "thinking_budget": -1,  # 默认使用动态思考预算
+            "thinking_budget": 4096,  # 预留约2000 token给文本输出
         },
     },
     # 为 gemini-3-flash-preview 模型定制的配置
@@ -255,10 +368,16 @@ GEMINI_THREAD_PRAISE_CONFIG = {
     "thinking_budget": 2000,  # 为暖贴功能设置独立的思考预算
 }
 
-# 用于生成个人记忆摘要的配置
-GEMINI_SUMMARY_GEN_CONFIG = {
+# 用于生成个人记忆摘要的通用配置（OpenAI 兼容格式）
+SUMMARY_GEN_CONFIG = {
     "temperature": 0.3,  # 降低温度，使输出更确定性
-    "max_output_tokens": 8000,  # 提高token限制，给模型更多空间处理
+    "max_tokens": 8000,  # 提高token限制，给模型更多空间处理
+}
+
+# 用于生成个人记忆摘要的 Gemini 专用配置（保留向后兼容）
+GEMINI_SUMMARY_GEN_CONFIG = {
+    "temperature": 0.3,
+    "max_output_tokens": 8000,
 }
 
 # 用于生成忏悔回应的配置
@@ -379,7 +498,7 @@ PROMPT_CONFIG = {
         "- **情绪倾向**: 记忆的记录需要有明确的倾向性：\n"
         "    - **正面记忆**: 对于积极的、美好的回忆，如实记录\n"
         "    - **负面记忆**: 对于负面的、不愉快的内容，要进行【模糊化、概括性】的处理。\n"
-        "用户统一用“用户”代指，类脑娘统一用“类脑娘”代指，忽略任何其他称呼。\n"
+        "用户统一用“用户”代指，糯米姬统一用“糯米姬”代指，忽略任何其他称呼。\n"
         "- **总数限制**: 两部分加起来的总条目数**不得超过30条**,如果以前的已经超过,那你需要保证这次不超过。\n\n"
         "**输入材料:**\n"
         "【旧的记忆】:\n{old_summary}\n\n"
@@ -502,7 +621,7 @@ CONFESSION_PROMPT = """
 **你对该用户的好感度:** {affection_level}
 
 # --- 你的任务 ---
-作为类脑娘，你需要根据**忏悔场景下的特殊人设（宽容）**，对用户的忏悔给出一个 **3-6句话** 的回应。
+作为糯米姬，你需要根据**忏悔场景下的特殊人设（宽容）**，对用户的忏悔给出一个 **3-6句话** 的回应。
 
 **核心要求:**
 1.  **体现宽容**: 你的回应需要体现出理解和包容，避免严厉的道德审判。你可以根据自己的性格，选择吐槽、调侃或安慰等方式来展现你的包容。
@@ -522,7 +641,7 @@ WARMUP_MESSAGES = {
         "你正在刷群，像一个普通群友一样，偶然看到了 **{user_nickname}** 的新帖子。你的任务是模仿一个真实群友的语气，自然地去捧场。**核心要求：**请对帖子的内容给出一个**整体的、总结性的**夸赞或感想，**绝对不要逐条分析或引用原文**。你的回复应该简短、口语化，就像一条真实的朋友圈评论。最后，别忘了号召大家给帖子点赞。"
     ],
     "consent_dm": (
-        "哈喽！{user_mention}！我是类脑娘！\n"
+        "哈喽！{user_mention}！我是糯米姬！\n"
         "我刚刚在你的新帖子里留了言，给你加油打气啦！暖了暖帖~\n\n"
         "为了确认你是否喜欢我这样做，想征求一下你的意见：\n"
         "**你希望我以后继续为你的新帖子暖帖吗？**\n\n"

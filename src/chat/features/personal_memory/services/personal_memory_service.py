@@ -6,11 +6,9 @@ from src.database.database import AsyncSessionLocal
 from src.database.models import CommunityMemberProfile
 from src.chat.config.chat_config import (
     PROMPT_CONFIG,
-    SUMMARY_MODEL,
-    GEMINI_SUMMARY_GEN_CONFIG,
     PERSONAL_MEMORY_CONFIG,
 )
-from src.chat.services.gemini_service import gemini_service
+from src.chat.services.summary_service import summary_service
 
 log = logging.getLogger(__name__)
 
@@ -104,10 +102,8 @@ class PersonalMemoryService:
         log.info(f"用于总结的对话历史:\n{dialogue_text}")
         # --- [MEMORY DEBUGGER] ---
 
-        new_summary = await gemini_service.generate_simple_response(
+        new_summary = await summary_service.generate_summary(
             prompt=final_prompt,
-            generation_config=GEMINI_SUMMARY_GEN_CONFIG,
-            model_name=SUMMARY_MODEL,
         )
 
         # 4. 将新摘要保存到数据库
